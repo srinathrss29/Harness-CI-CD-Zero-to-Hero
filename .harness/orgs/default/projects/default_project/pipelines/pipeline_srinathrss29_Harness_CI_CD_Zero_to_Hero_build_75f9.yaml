@@ -1,0 +1,77 @@
+pipeline:
+  id: pipeline_srinathrss29_Harness_CI_CD_Zero_to_Hero_build_75f9
+  name: pipeline_srinathrss29_Harness_CI_CD_Zero_to_Hero_build_75f9
+  stages:
+    - name: Build and Test
+      id: build_and_test
+      runtime: cloud
+      platform:
+        os: linux
+        arch: amd64
+      clone:
+        enabled: true
+      cache:
+        enabled: true
+      steps:
+        - name: Setup Node 20
+          id: setup_node
+          run:
+            shell: bash
+            script: |-
+              set -e
+              NODE_VERSION="20"
+              echo "Installing Node.js v${NODE_VERSION}..."
+              NODE_TAR=$(curl -sL "https://nodejs.org/dist/latest-v${NODE_VERSION}.x/" | grep -oP "node-v${NODE_VERSION}\.[0-9]+\.[0-9]+-linux-x64\.tar\.xz" | head -1)
+              curl -sL "https://nodejs.org/dist/latest-v${NODE_VERSION}.x/${NODE_TAR}" -o /tmp/node.tar.xz
+              sudo rm -rf /opt/node
+              sudo mkdir -p /opt/node
+              sudo tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1
+              export PATH="/opt/node/bin:${PATH}"
+              node --version
+              npm --version
+        - name: Install Dependencies
+          id: install_deps
+          run:
+            shell: bash
+            script: |-
+              set -e
+              export PATH="/opt/node/bin:${PATH}"
+              cd Episode-05/node-project
+              npm ci
+        - name: Build
+          id: build
+          run:
+            shell: bash
+            script: |-
+              set -e
+              export PATH="/opt/node/bin:${PATH}"
+              cd Episode-05/node-project
+              npm run build
+        - name: Test
+          id: test
+          run:
+            shell: bash
+            script: |-
+              set -e
+              export PATH="/opt/node/bin:${PATH}"
+              cd Episode-05/node-project
+              mkdir -p .harness/reports
+              export CI=true
+              npm test -- --ci --reporters=default --reporters=jest-junit
+            env:
+              JEST_JUNIT_OUTPUT_DIR: Episode-05/node-project/.harness/reports
+              JEST_JUNIT_OUTPUT_NAME: junit.xml
+            report:
+              type: junit
+              paths:
+                - Episode-05/node-project/.harness/reports/junit.xml
+        - name: Upload Coverage
+          id: upload_coverage
+          run:
+            shell: bash
+            script: |-
+              set -e
+              test -s "Episode-05/node-project/coverage/lcov.info"
+              hcli cov upload --file="Episode-05/node-project/coverage/lcov.info"
+  tags:
+    onboarding: "true"
